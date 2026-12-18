@@ -1,0 +1,56 @@
+openapi: 3.0.3
+info:
+  title: Checkout Core API
+  version: 0.1.0
+  description: Checkout session API.
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      responses:
+        '200': { description: API process is healthy }
+  /ready:
+    get:
+      responses:
+        '200': { description: API is ready }
+  /api/v1/checkouts:
+    post:
+      summary: Create checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCheckout' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
+        '400': { description: Invalid request }
+    get:
+      summary: List checkouts
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0, minimum: 0 } }
+      responses:
+        '200': { description: Checkout page }
+  /api/v1/checkouts/{id}:
+    get:
+      summary: Get checkout
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Checkout }
+        '404': { description: Not found }
+components:
+  schemas:
+    CreateCheckout:
+      type: object
+      required: [currency]
+      properties:
+        currency: { type: string, minLength: 3, maxLength: 3, example: USD }
+    Checkout:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        currency: { type: string }
+        status: { type: string, enum: [pending, validated, processing, completed, cancelled, expired] }
+        created_at: { type: string, format: date-time }

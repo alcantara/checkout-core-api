@@ -1,0 +1,6 @@
+.env
+.gocache/
+/bin/
+*.db
+*.db-shm
+*.db-wal
