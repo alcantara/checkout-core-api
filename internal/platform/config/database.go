@@ -26,7 +26,7 @@ func DatabaseFromURL(raw string) (Database, error) {
 		}
 		return Database{Driver: "pgx", URL: raw}, nil
 	case "sqlite", "sqlite3":
-		if u.Opaque == "" && u.Path == "" && raw != "sqlite://:memory:" {
+		if u.Opaque == "" && u.Host == "" && u.Path == "" && raw != "sqlite://:memory:" {
 			return Database{}, ErrInvalidDatabaseURL
 		}
 		dsn := strings.TrimSpace(raw)
