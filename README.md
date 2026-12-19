@@ -16,7 +16,9 @@ go run ./cmd/api
 go run ./cmd/worker
 ```
 
-The API requires `DB_URL`. It creates the current schema on startup. `GET /health` checks process health and `GET /ready` currently reports process readiness. API routes use `/api/v1`.
+The API and worker require `DB_URL`. PostgreSQL schema changes are applied from the embedded versioned migrations at startup; SQLite uses the local development schema initializer. `GET /health` checks process health and `GET /ready` checks database connectivity. API routes use `/api/v1`.
+
+Swagger UI is available at `/swagger`; its OpenAPI 3 specification is served at `/api/openapi.yaml`. Checkout confirmation accepts an optional `Idempotency-Key` header. Reusing the key with a different checkout request is rejected. Confirmation is asynchronous; clients can poll `/api/v1/checkouts/{id}/status` and retrieve resulting orders and payments from their respective read endpoints.
 
 ## Verify
 
@@ -28,6 +30,4 @@ go build ./...
 
 ## Current scope
 
-Checkout persistence supports SQLite and PostgreSQL through `database/sql`. Checkout confirmation is accepted asynchronously. The worker uses a mock authorization result and creates an order from the checkout item snapshot. Delivery uses a PostgreSQL-backed outbox/inbox schema and at-least-once processing.
-
-Order and payment read endpoints, a complete workflow status projection, compensation/reconciliation for external payment providers, full OpenAPI coverage and a working Swagger UI remain to be implemented. The payment provider is a mock and this is not production payment processing.
+Checkout persistence supports SQLite for local development and PostgreSQL for deployment through `database/sql` with the pgx driver. Checkout confirmation is accepted asynchronously. The worker persists an authorization result from the mock payment flow and creates an order from the checkout item snapshot. Delivery uses a database-backed outbox/inbox schema and at-least-once processing. Order, payment, and workflow status queries use dedicated read DTOs. The mock payment flow does not contact a real provider and does not represent production payment processing.

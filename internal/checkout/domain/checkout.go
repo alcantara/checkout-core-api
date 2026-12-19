@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"math"
 	"strings"
 	"time"
 )
@@ -48,7 +49,14 @@ func (c *Checkout) AddItem(item Item) error {
 func (c Checkout) TotalMinor() int64 {
 	var total int64
 	for _, i := range c.Items {
-		total += i.UnitPrice * int64(i.Quantity)
+		if i.Quantity < 1 || i.UnitPrice < 0 || i.UnitPrice > math.MaxInt64/int64(i.Quantity) {
+			return -1
+		}
+		itemTotal := i.UnitPrice * int64(i.Quantity)
+		if total > math.MaxInt64-itemTotal {
+			return -1
+		}
+		total += itemTotal
 	}
 	return total
 }
@@ -59,6 +67,9 @@ func (c *Checkout) Validate() error {
 	}
 	if len(c.Items) == 0 {
 		return errors.New("checkout must contain at least one item")
+	}
+	if c.TotalMinor() < 0 {
+		return errors.New("checkout total exceeds the supported amount")
 	}
 	c.Status = "validated"
 	return nil
@@ -80,7 +91,7 @@ func (c *Checkout) Cancel() error {
 
 func NewCheckout(currency string) (Checkout, error) {
 	currency = strings.ToUpper(strings.TrimSpace(currency))
-	if len(currency) != 3 {
+	if len(currency) != 3 || strings.Trim(currency, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
 		return Checkout{}, ErrInvalidCurrency
 	}
 	b := make([]byte, 16)

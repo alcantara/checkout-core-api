@@ -39,7 +39,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
-	if err := database.EnsureSchema(ctx, db, cfg.Driver); err != nil {
+	if err := database.Migrate(ctx, db, cfg.Driver); err != nil {
 		slog.Error("schema", "error", err)
 		os.Exit(1)
 	}
@@ -133,8 +133,8 @@ func process(ctx context.Context, tx *sql.Tx, driver string, e event) error {
 	if _, err := tx.ExecContext(ctx, orderQ, orderID, p.CheckoutID, currency, p.TotalMinor, now); err != nil {
 		return err
 	}
-	copyQ := "INSERT INTO order_items(id,order_id,product_id,description,unit_price_minor,quantity) SELECT " + ph(driver, 1) + ", " + ph(driver, 2) + ",product_id,description,unit_price_minor,quantity FROM checkout_items WHERE checkout_id=" + ph(driver, 3)
-	if _, err := tx.ExecContext(ctx, copyQ, uuid.NewString(), orderID, p.CheckoutID); err != nil {
+	copyQ := "INSERT INTO order_items(id,order_id,product_id,description,unit_price_minor,quantity) SELECT id, " + ph(driver, 1) + ",product_id,description,unit_price_minor,quantity FROM checkout_items WHERE checkout_id=" + ph(driver, 2)
+	if _, err := tx.ExecContext(ctx, copyQ, orderID, p.CheckoutID); err != nil {
 		return err
 	}
 	finish := "UPDATE checkouts SET status='completed' WHERE id=" + ph(driver, 1)

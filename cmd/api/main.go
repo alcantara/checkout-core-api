@@ -39,13 +39,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
-	if err := platformdb.EnsureSchema(context.Background(), db, dbConfig.Driver); err != nil {
+	if err := platformdb.Migrate(context.Background(), db, dbConfig.Driver); err != nil {
 		logger.Error("database schema setup failed", "error", err)
 		os.Exit(1)
 	}
 	repo := postgres.NewRepository(db, dbConfig.Driver)
-	api := checkouthttp.NewServer(commands.NewCreateCheckout(repo), queries.NewGetCheckout(repo), queries.NewListCheckouts(repo))
-	server := &http.Server{Addr: ":" + port, Handler: api, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	api := checkouthttp.NewServer(commands.NewCreateCheckout(repo), queries.NewGetCheckout(repo), queries.NewListCheckouts(repo), repo)
+	api.SetReadinessCheck(db.PingContext)
+	server := &http.Server{Addr: "0.0.0.0:" + port, Handler: api, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

@@ -1,9 +1,11 @@
 package postgres
 
 import (
+	"bytes"
 	"checkout-core-api/internal/checkout/application/queries"
 	"checkout-core-api/internal/checkout/domain"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -89,6 +91,65 @@ func (r *Repository) List(ctx context.Context, limit, offset int) ([]queries.Che
 	}
 	return out, rows.Err()
 }
+
+func (r *Repository) GetOrder(ctx context.Context, id string) (queries.OrderView, error) {
+	var v queries.OrderView
+	var created time.Time
+	q := fmt.Sprintf("SELECT id,checkout_id,currency,total_minor,created_at FROM orders WHERE id=%s", r.placeholder(1))
+	if err := r.DB.QueryRowContext(ctx, q, id).Scan(&v.ID, &v.CheckoutID, &v.Currency, &v.TotalMinor, &created); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return v, queries.ErrNotFound
+		}
+		return v, err
+	}
+	v.CreatedAt = created.UTC().Format(time.RFC3339Nano)
+	q = fmt.Sprintf("SELECT id,product_id,description,unit_price_minor,quantity FROM order_items WHERE order_id=%s ORDER BY id", r.placeholder(1))
+	rows, err := r.DB.QueryContext(ctx, q, id)
+	if err != nil {
+		return v, err
+	}
+	defer rows.Close()
+	v.Items = []domain.Item{}
+	for rows.Next() {
+		var item domain.Item
+		if err := rows.Scan(&item.ID, &item.ProductID, &item.Description, &item.UnitPrice, &item.Quantity); err != nil {
+			return v, err
+		}
+		v.Items = append(v.Items, item)
+	}
+	return v, rows.Err()
+}
+
+func (r *Repository) GetPayment(ctx context.Context, id string) (queries.PaymentView, error) {
+	var v queries.PaymentView
+	var created time.Time
+	q := fmt.Sprintf("SELECT id,checkout_id,order_id,amount_minor,currency,status,created_at FROM payments WHERE id=%s", r.placeholder(1))
+	err := r.DB.QueryRowContext(ctx, q, id).Scan(&v.ID, &v.CheckoutID, &v.OrderID, &v.AmountMinor, &v.Currency, &v.Status, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, queries.ErrNotFound
+	}
+	if err != nil {
+		return v, err
+	}
+	v.CreatedAt = created.UTC().Format(time.RFC3339Nano)
+	return v, nil
+}
+
+func (r *Repository) GetWorkflow(ctx context.Context, id string) (queries.WorkflowView, error) {
+	var v queries.WorkflowView
+	var updated time.Time
+	q := fmt.Sprintf("SELECT checkout_id,status,correlation_id,attempts,updated_at FROM checkout_workflows WHERE checkout_id=%s", r.placeholder(1))
+	err := r.DB.QueryRowContext(ctx, q, id).Scan(&v.CheckoutID, &v.Status, &v.CorrelationID, &v.Attempts, &updated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, queries.ErrNotFound
+	}
+	if err != nil {
+		return v, err
+	}
+	v.UpdatedAt = updated.UTC().Format(time.RFC3339Nano)
+	return v, nil
+}
+
 func (r *Repository) AddItem(ctx context.Context, checkout string, item domain.Item) error {
 	q := fmt.Sprintf("INSERT INTO checkout_items(id,checkout_id,product_id,description,unit_price_minor,quantity) SELECT %s,%s,%s,%s,%s,%s WHERE EXISTS(SELECT 1 FROM checkouts WHERE id=%s AND status='pending')", r.placeholder(1), r.placeholder(2), r.placeholder(3), r.placeholder(4), r.placeholder(5), r.placeholder(6), r.placeholder(7))
 	res, err := r.DB.ExecContext(ctx, q, item.ID, checkout, item.ProductID, item.Description, item.UnitPrice, item.Quantity, checkout)
@@ -102,6 +163,9 @@ func (r *Repository) AddItem(ctx context.Context, checkout string, item domain.I
 	return nil
 }
 func (r *Repository) UpdateItem(ctx context.Context, checkout, item string, qty int) error {
+	if qty < 1 || qty > 1000 {
+		return errors.New("quantity must be between 1 and 1000")
+	}
 	q := fmt.Sprintf("UPDATE checkout_items SET quantity=%s WHERE id=%s AND checkout_id=%s AND EXISTS(SELECT 1 FROM checkouts WHERE id=%s AND status='pending')", r.placeholder(1), r.placeholder(2), r.placeholder(3), r.placeholder(4))
 	res, err := r.DB.ExecContext(ctx, q, qty, item, checkout, checkout)
 	if err != nil {
@@ -164,7 +228,7 @@ func (r *Repository) ChangeStatus(ctx context.Context, id, action string) error 
 		return tx.Commit()
 	}
 	if action == "confirm" {
-		return r.requestConfirmation(ctx, id, from, to)
+		return r.requestConfirmation(ctx, id, from, to, "")
 	}
 	if action == "cancel" {
 		q = fmt.Sprintf("UPDATE checkouts SET status=%s WHERE id=%s AND status NOT IN ('completed','cancelled','expired')", r.placeholder(1), r.placeholder(2))
@@ -188,12 +252,34 @@ func (r *Repository) ChangeStatus(ctx context.Context, id, action string) error 
 	return nil
 }
 
-func (r *Repository) requestConfirmation(ctx context.Context, id, from, to string) error {
+func (r *Repository) ChangeStatusWithKey(ctx context.Context, id, action, key string) error {
+	if action != "confirm" || key == "" {
+		return r.ChangeStatus(ctx, id, action)
+	}
+	return r.requestConfirmation(ctx, id, "validated", "processing", key)
+}
+
+func (r *Repository) requestConfirmation(ctx context.Context, id, from, to, key string) error {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	requestHash := sha256.Sum256([]byte("confirm:" + id))
+	if key != "" {
+		var oldHash []byte
+		idemQ := fmt.Sprintf("SELECT request_hash FROM idempotency_keys WHERE scope=%s AND key=%s", r.placeholder(1), r.placeholder(2))
+		err := tx.QueryRowContext(ctx, idemQ, "checkout-confirm", key).Scan(&oldHash)
+		if err == nil {
+			if !bytes.Equal(oldHash, requestHash[:]) {
+				return errors.New("idempotency key was already used for a different request")
+			}
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
 	var currency string
 	var status string
 	q := fmt.Sprintf("SELECT currency,status FROM checkouts WHERE id=%s", r.placeholder(1))
@@ -201,7 +287,12 @@ func (r *Repository) requestConfirmation(ctx context.Context, id, from, to strin
 		return err
 	}
 	if status == "processing" {
-		return nil
+		if key != "" {
+			if err := r.saveIdempotencyKey(ctx, tx, key, requestHash); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
 	}
 	if status != from {
 		return errors.New("checkout not found or invalid state")
@@ -227,5 +318,16 @@ func (r *Repository) requestConfirmation(ctx context.Context, id, from, to strin
 	if _, err := tx.ExecContext(ctx, wf, id, "payment_pending", correlation, now); err != nil {
 		return err
 	}
+	if key != "" {
+		if err := r.saveIdempotencyKey(ctx, tx, key, requestHash); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+func (r *Repository) saveIdempotencyKey(ctx context.Context, tx *sql.Tx, key string, hash [32]byte) error {
+	q := fmt.Sprintf("INSERT INTO idempotency_keys(scope,key,request_hash,created_at) VALUES(%s,%s,%s,%s)", r.placeholder(1), r.placeholder(2), r.placeholder(3), r.placeholder(4))
+	_, err := tx.ExecContext(ctx, q, "checkout-confirm", key, hash[:], time.Now().UTC())
+	return err
 }
