@@ -18,7 +18,7 @@ go run ./cmd/worker
 
 The API and worker require `DB_URL`. PostgreSQL schema changes are applied from the embedded versioned migrations at startup; SQLite uses the local development schema initializer. `GET /health` checks process health and `GET /ready` checks database connectivity. API routes use `/api/v1`.
 
-Swagger UI is available at `/swagger`; its OpenAPI 3 specification is served at `/api/openapi.yaml`. Checkout confirmation accepts an optional `Idempotency-Key` header. Reusing the key with a different checkout request is rejected. Confirmation is asynchronous; clients can poll `/api/v1/checkouts/{id}/status` and retrieve resulting orders and payments from their respective read endpoints.
+Swagger UI is available at `/docs`; its OpenAPI 3 specification is served at `/api/openapi.yaml`. Checkout confirmation accepts an optional `Idempotency-Key` header. Reusing the key with a different checkout request is rejected. Confirmation is asynchronous; clients can poll `/api/v1/checkouts/{id}/status` and retrieve resulting orders and payments from their respective read endpoints.
 
 ## Verify
 

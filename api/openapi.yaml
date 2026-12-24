@@ -5,24 +5,41 @@ info:
   description: Checkout session API. Successful resource responses include a `_links` object with related URLs and HTTP methods. Checkout action links reflect the current checkout state.
 servers:
   - url: /
+tags:
+  - name: Discovery
+  - name: Health
+  - name: Checkouts
+  - name: Checkout Items
+  - name: Orders
+  - name: Payments
 paths:
   /:
     get:
+      tags: [Discovery]
       summary: Discover API resources
       description: Returns the API entry point and HATEOAS links to the main resources and documentation.
       responses:
         '200': { description: API entry point with navigation links }
+  /docs:
+    get:
+      tags: [Discovery]
+      summary: Open API documentation
+      responses:
+        '200': { description: Swagger UI }
   /health:
     get:
+      tags: [Health]
       responses:
         '200': { description: API process is healthy }
   /ready:
     get:
+      tags: [Health]
       responses:
         '200': { description: API is ready }
         '503': { description: Database is unavailable }
   /api/v1/checkouts:
     post:
+      tags: [Checkouts]
       summary: Create checkout
       requestBody:
         required: true
@@ -33,6 +50,7 @@ paths:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
         '400': { description: Invalid request }
     get:
+      tags: [Checkouts]
       summary: List checkouts
       parameters:
         - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
@@ -41,6 +59,7 @@ paths:
         '200': { description: Checkout page }
   /api/v1/checkouts/{id}:
     get:
+      tags: [Checkouts]
       summary: Get checkout
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -49,6 +68,7 @@ paths:
         '404': { description: Not found }
   /api/v1/checkouts/{id}/items:
     post:
+      tags: [Checkout Items]
       summary: Add an item to a pending checkout
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -69,6 +89,7 @@ paths:
         '400': { description: Invalid item or checkout state }
   /api/v1/checkouts/{id}/items/{itemId}:
     patch:
+      tags: [Checkout Items]
       summary: Change item quantity
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -82,6 +103,7 @@ paths:
         '200': { description: Item quantity updated }
         '400': { description: Invalid item or checkout state }
     delete:
+      tags: [Checkout Items]
       summary: Remove an item from a pending checkout
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -91,6 +113,7 @@ paths:
         '400': { description: Item not found or checkout not editable }
   /api/v1/checkouts/{id}/validate:
     post:
+      tags: [Checkouts]
       summary: Validate a checkout
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
@@ -98,6 +121,7 @@ paths:
         '409': { description: Checkout cannot be validated }
   /api/v1/checkouts/{id}/confirm:
     post:
+      tags: [Checkouts]
       summary: Start asynchronous checkout confirmation
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -107,6 +131,7 @@ paths:
         '409': { description: Checkout cannot be confirmed }
   /api/v1/checkouts/{id}/cancel:
     post:
+      tags: [Checkouts]
       summary: Cancel a checkout
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
@@ -114,6 +139,7 @@ paths:
         '409': { description: Checkout cannot be cancelled }
   /api/v1/checkouts/{id}/status:
     get:
+      tags: [Checkouts]
       summary: Get asynchronous confirmation workflow status
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
@@ -121,6 +147,7 @@ paths:
         '404': { description: Workflow not found }
   /api/v1/orders/{id}:
     get:
+      tags: [Orders]
       summary: Get an order and its purchase snapshot
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
@@ -128,6 +155,7 @@ paths:
         '404': { description: Order not found }
   /api/v1/payments/{id}:
     get:
+      tags: [Payments]
       summary: Get payment status
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
