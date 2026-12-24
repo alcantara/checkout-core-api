@@ -7,4 +7,4 @@ FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/api /api
 COPY --from=build /out/worker /worker
 EXPOSE 8080
-ENTRYPOINT ["/api"]
+CMD ["/api"]
