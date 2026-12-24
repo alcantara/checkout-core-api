@@ -20,7 +20,7 @@ paths:
       description: Returns the API entry point and HATEOAS links to the main resources and documentation.
       responses:
         '200': { description: API entry point with navigation links }
-        '500': { description: Could not serialize API links }
+        '500': { description: Could not serialize API links, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /docs:
     get:
       tags: [Discovery]
@@ -37,7 +37,7 @@ paths:
       tags: [Health]
       responses:
         '200': { description: API is ready }
-        '503': { description: Database is unavailable }
+        '503': { description: Database is unavailable, content: { application/json: { schema: { $ref: '#/components/schemas/ReadinessError' } } } }
   /api/v1/checkouts:
     post:
       tags: [Checkouts]
@@ -50,7 +50,7 @@ paths:
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Checkout' } } } }
         '400': { description: Invalid JSON or checkout currency, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '500': { description: Could not serialize checkout response }
+        '500': { description: Could not serialize checkout response, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     get:
       tags: [Checkouts]
       summary: List checkouts
@@ -60,7 +60,7 @@ paths:
       responses:
         '200': { description: Checkout list with links on each checkout }
         '400': { description: Invalid pagination parameters, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '500': { description: Could not serialize checkout links }
+        '500': { description: Could not serialize checkout links, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}:
     get:
       tags: [Checkouts]
@@ -70,7 +70,7 @@ paths:
       responses:
         '200': { description: Checkout }
         '404': { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '500': { description: Internal server error }
+        '500': { description: Internal server error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}/items:
     post:
       tags: [Checkout Items]
@@ -91,8 +91,8 @@ paths:
                 quantity: { type: integer, minimum: 1, maximum: 1000 }
       responses:
         '201': { description: Item added }
-        '400': { description: Invalid JSON, item, checkout ID, or checkout state }
-        '500': { description: Could not serialize item response }
+        '400': { description: Invalid JSON, item, checkout ID, or checkout state, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Could not serialize item response, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}/items/{itemId}:
     patch:
       tags: [Checkout Items]
@@ -107,8 +107,8 @@ paths:
             schema: { type: object, required: [quantity], properties: { quantity: { type: integer, minimum: 1, maximum: 1000 } } }
       responses:
         '200': { description: Item quantity updated }
-        '400': { description: Invalid JSON, item, quantity, or checkout state }
-        '500': { description: Could not serialize item response }
+        '400': { description: Invalid JSON, item, quantity, or checkout state, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Could not serialize item response, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     delete:
       tags: [Checkout Items]
       summary: Remove an item from a pending checkout
@@ -125,8 +125,8 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Checkout validated }
-        '409': { description: Checkout cannot be validated }
-        '500': { description: Checkout state could not be retrieved after validation }
+        '409': { description: Checkout cannot be validated, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Checkout state could not be retrieved after validation, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}/confirm:
     post:
       tags: [Checkouts]
@@ -137,8 +137,8 @@ paths:
       responses:
         '202': { description: Confirmation accepted; poll checkout status }
         '400': { description: Idempotency-Key exceeds 255 characters, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '409': { description: Checkout cannot be confirmed }
-        '500': { description: Checkout state could not be retrieved after confirmation }
+        '409': { description: Checkout cannot be confirmed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Checkout state could not be retrieved after confirmation, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}/cancel:
     post:
       tags: [Checkouts]
@@ -146,8 +146,8 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Checkout cancelled }
-        '409': { description: Checkout cannot be cancelled }
-        '500': { description: Checkout state could not be retrieved after cancellation }
+        '409': { description: Checkout cannot be cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Checkout state could not be retrieved after cancellation, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/checkouts/{id}/status:
     get:
       tags: [Checkouts]
@@ -155,8 +155,8 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Workflow status }
-        '404': { description: Workflow not found }
-        '500': { description: Internal server error }
+        '404': { description: Workflow not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Internal server error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/orders/{id}:
     get:
       tags: [Orders]
@@ -164,8 +164,8 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Order details }
-        '404': { description: Order not found }
-        '500': { description: Internal server error }
+        '404': { description: Order not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Internal server error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/payments/{id}:
     get:
       tags: [Payments]
@@ -173,8 +173,8 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Payment details }
-        '404': { description: Payment not found }
-        '500': { description: Internal server error }
+        '404': { description: Payment not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: Internal server error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/openapi.yaml:
     get:
       tags: [Discovery]
@@ -212,3 +212,12 @@ components:
       required: [error]
       properties:
         error: { type: string }
+      example:
+        error: Invalid request or resource state
+    ReadinessError:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+      example:
+        status: not ready
