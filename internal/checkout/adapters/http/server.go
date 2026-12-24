@@ -57,19 +57,23 @@ func checkoutLinks(id, status string) linkedResource {
 	return links
 }
 
-func withLinks(v any, links linkedResource) (map[string]any, error) {
+func withLinks(v any, links linkedResource) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	var resource map[string]any
+	var resource map[string]json.RawMessage
 	if err := json.Unmarshal(b, &resource); err != nil {
 		return nil, err
 	}
 	if resource == nil {
 		return nil, errors.New("linked resource must be a JSON object")
 	}
-	resource["_links"] = links
+	encodedLinks, err := json.Marshal(links)
+	if err != nil {
+		return nil, err
+	}
+	resource["_links"] = encodedLinks
 	return resource, nil
 }
 
@@ -294,11 +298,24 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.URL.Path == "/api/v1/checkouts" && r.Method == http.MethodGet {
-		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit == 0 {
-			limit = 20
+		limit := 20
+		if raw := r.URL.Query().Get("limit"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil {
+				write(w, http.StatusBadRequest, map[string]string{"error": "limit must be an integer"})
+				return
+			}
+			limit = parsed
 		}
-		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+		offset := 0
+		if raw := r.URL.Query().Get("offset"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil {
+				write(w, http.StatusBadRequest, map[string]string{"error": "offset must be an integer"})
+				return
+			}
+			offset = parsed
+		}
 		rows, e := s.list.Handle(r.Context(), limit, offset)
 		if e != nil {
 			write(w, 400, map[string]string{"error": e.Error()})
