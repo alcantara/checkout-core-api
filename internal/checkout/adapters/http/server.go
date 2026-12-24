@@ -29,6 +29,51 @@ type Server struct {
 	router       http.Handler
 }
 
+type resourceLink struct {
+	Href   string `json:"href"`
+	Method string `json:"method"`
+}
+
+type linkedResource map[string]resourceLink
+
+func checkoutLinks(id, status string) linkedResource {
+	base := "/api/v1/checkouts/" + id
+	links := linkedResource{
+		"self":       {Href: base, Method: http.MethodGet},
+		"collection": {Href: "/api/v1/checkouts", Method: http.MethodGet},
+	}
+	switch status {
+	case "pending":
+		links["items"] = resourceLink{Href: base + "/items", Method: http.MethodPost}
+		links["validate"] = resourceLink{Href: base + "/validate", Method: http.MethodPost}
+		links["cancel"] = resourceLink{Href: base + "/cancel", Method: http.MethodPost}
+	case "validated":
+		links["confirm"] = resourceLink{Href: base + "/confirm", Method: http.MethodPost}
+		links["cancel"] = resourceLink{Href: base + "/cancel", Method: http.MethodPost}
+	case "processing":
+		links["status"] = resourceLink{Href: base + "/status", Method: http.MethodGet}
+		links["cancel"] = resourceLink{Href: base + "/cancel", Method: http.MethodPost}
+	}
+	return links
+}
+
+func withLinks(v any, links linkedResource) any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var resource map[string]any
+	if json.Unmarshal(b, &resource) != nil || resource == nil {
+		return v
+	}
+	resource["_links"] = links
+	return resource
+}
+
+func writeLinked(w http.ResponseWriter, status int, v any, links linkedResource) {
+	write(w, status, withLinks(v, links))
+}
+
 func NewServer(c *commands.CreateCheckout, g *queries.GetCheckout, l *queries.ListCheckouts, commerce ...queries.CommerceQueryRepository) *Server {
 	itemRepo, _ := c.Repository().(commands.ItemCommandRepository)
 	s := &Server{create: c, get: g, list: l, items: itemRepo}
@@ -52,6 +97,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.router.Se
 func (s *Server) SetReadinessCheck(check func(context.Context) error) { s.ready = check }
 func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if r.URL.Path == "/" && r.Method == http.MethodGet {
+		writeLinked(w, http.StatusOK, map[string]string{"service": "Checkout Core API"}, linkedResource{
+			"self":            {Href: "/", Method: http.MethodGet},
+			"checkouts":       {Href: "/api/v1/checkouts", Method: http.MethodGet},
+			"create-checkout": {Href: "/api/v1/checkouts", Method: http.MethodPost},
+			"health":          {Href: "/health", Method: http.MethodGet},
+			"readiness":       {Href: "/ready", Method: http.MethodGet},
+			"openapi":         {Href: "/api/openapi.yaml", Method: http.MethodGet},
+			"swagger":         {Href: "/swagger", Method: http.MethodGet},
+		})
+		return
+	}
 	if r.URL.Path == "/health" && r.Method == http.MethodGet {
 		write(w, 200, map[string]string{"status": "ok"})
 		return
@@ -95,7 +152,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			write(w, 400, map[string]string{"error": e.Error()})
 			return
 		}
-		write(w, 201, c)
+		writeLinked(w, 201, c, checkoutLinks(c.ID, c.Status))
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -111,7 +168,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			} else if e != nil {
 				write(w, 500, map[string]string{"error": "internal error"})
 			} else {
-				write(w, 200, v)
+				writeLinked(w, 200, v, linkedResource{"self": {Href: "/api/v1/orders/" + v.ID, Method: http.MethodGet}, "checkout": {Href: "/api/v1/checkouts/" + v.CheckoutID, Method: http.MethodGet}})
 			}
 			return
 		}
@@ -122,7 +179,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			} else if e != nil {
 				write(w, 500, map[string]string{"error": "internal error"})
 			} else {
-				write(w, 200, v)
+				links := linkedResource{"self": {Href: "/api/v1/payments/" + v.ID, Method: http.MethodGet}, "checkout": {Href: "/api/v1/checkouts/" + v.CheckoutID, Method: http.MethodGet}}
+				if v.OrderID != nil {
+					links["order"] = resourceLink{Href: "/api/v1/orders/" + *v.OrderID, Method: http.MethodGet}
+				}
+				writeLinked(w, 200, v, links)
 			}
 			return
 		}
@@ -133,7 +194,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			} else if e != nil {
 				write(w, 500, map[string]string{"error": "internal error"})
 			} else {
-				write(w, 200, v)
+				writeLinked(w, 200, v, linkedResource{"self": {Href: "/api/v1/checkouts/" + v.CheckoutID + "/status", Method: http.MethodGet}, "checkout": {Href: "/api/v1/checkouts/" + v.CheckoutID, Method: http.MethodGet}})
 			}
 			return
 		}
@@ -155,7 +216,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			if e != nil {
 				write(w, 400, map[string]string{"error": e.Error()})
 			} else {
-				write(w, 201, item)
+				writeLinked(w, 201, item, linkedResource{
+					"checkout": {Href: "/api/v1/checkouts/" + id, Method: http.MethodGet},
+					"update":   {Href: "/api/v1/checkouts/" + id + "/items/" + item.ID, Method: http.MethodPatch},
+					"delete":   {Href: "/api/v1/checkouts/" + id + "/items/" + item.ID, Method: http.MethodDelete},
+				})
 			}
 			return
 		}
@@ -171,7 +236,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				if e := s.updateItem.Handle(r.Context(), id, parts[5], b.Quantity); e != nil {
 					write(w, 400, map[string]string{"error": e.Error()})
 				} else {
-					write(w, 200, map[string]string{"status": "updated"})
+					writeLinked(w, 200, map[string]string{"status": "updated"}, linkedResource{
+						"checkout": {Href: "/api/v1/checkouts/" + id, Method: http.MethodGet},
+						"update":   {Href: "/api/v1/checkouts/" + id + "/items/" + parts[5], Method: http.MethodPatch},
+						"delete":   {Href: "/api/v1/checkouts/" + id + "/items/" + parts[5], Method: http.MethodDelete},
+					})
 				}
 				return
 			}
@@ -209,7 +278,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 						if action != "confirm" {
 							status = 200
 						}
-						write(w, status, v)
+						writeLinked(w, status, v, checkoutLinks(v.ID, v.Status))
 					}
 				}
 				return
@@ -227,7 +296,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			write(w, 400, map[string]string{"error": e.Error()})
 			return
 		}
-		write(w, 200, rows)
+		linkedRows := make([]any, 0, len(rows))
+		for _, row := range rows {
+			linkedRows = append(linkedRows, withLinks(row, checkoutLinks(row.ID, row.Status)))
+		}
+		write(w, 200, linkedRows)
 		return
 	}
 	const prefix = "/api/v1/checkouts/"
@@ -240,7 +313,7 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			} else if e != nil {
 				write(w, 500, map[string]string{"error": "internal error"})
 			} else {
-				write(w, 200, v)
+				writeLinked(w, 200, v, checkoutLinks(v.ID, v.Status))
 			}
 			return
 		}

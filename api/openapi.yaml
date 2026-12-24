@@ -2,10 +2,16 @@ openapi: 3.0.3
 info:
   title: Checkout Core API
   version: 0.1.0
-  description: Checkout session API.
+  description: Checkout session API. Successful resource responses include a `_links` object with related URLs and HTTP methods. Checkout action links reflect the current checkout state.
 servers:
   - url: /
 paths:
+  /:
+    get:
+      summary: Discover API resources
+      description: Returns the API entry point and HATEOAS links to the main resources and documentation.
+      responses:
+        '200': { description: API entry point with navigation links }
   /health:
     get:
       responses:
@@ -141,3 +147,14 @@ components:
         currency: { type: string }
         status: { type: string, enum: [pending, validated, processing, completed, cancelled, expired] }
         created_at: { type: string, format: date-time }
+        _links: { $ref: '#/components/schemas/Links' }
+    Link:
+      type: object
+      required: [href, method]
+      properties:
+        href: { type: string, description: Relative URL of the related resource or action }
+        method: { type: string, enum: [GET, POST, PATCH, DELETE] }
+    Links:
+      type: object
+      description: Relation names map to links available for the current resource state.
+      additionalProperties: { $ref: '#/components/schemas/Link' }
