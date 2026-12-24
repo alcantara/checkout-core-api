@@ -57,21 +57,29 @@ func checkoutLinks(id, status string) linkedResource {
 	return links
 }
 
-func withLinks(v any, links linkedResource) any {
+func withLinks(v any, links linkedResource) (map[string]any, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return v
+		return nil, err
 	}
 	var resource map[string]any
-	if json.Unmarshal(b, &resource) != nil || resource == nil {
-		return v
+	if err := json.Unmarshal(b, &resource); err != nil {
+		return nil, err
+	}
+	if resource == nil {
+		return nil, errors.New("linked resource must be a JSON object")
 	}
 	resource["_links"] = links
-	return resource
+	return resource, nil
 }
 
 func writeLinked(w http.ResponseWriter, status int, v any, links linkedResource) {
-	write(w, status, withLinks(v, links))
+	resource, err := withLinks(v, links)
+	if err != nil {
+		write(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	write(w, status, resource)
 }
 
 func NewServer(c *commands.CreateCheckout, g *queries.GetCheckout, l *queries.ListCheckouts, commerce ...queries.CommerceQueryRepository) *Server {
@@ -298,7 +306,12 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		linkedRows := make([]any, 0, len(rows))
 		for _, row := range rows {
-			linkedRows = append(linkedRows, withLinks(row, checkoutLinks(row.ID, row.Status)))
+			resource, err := withLinks(row, checkoutLinks(row.ID, row.Status))
+			if err != nil {
+				write(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+				return
+			}
+			linkedRows = append(linkedRows, resource)
 		}
 		write(w, 200, linkedRows)
 		return
