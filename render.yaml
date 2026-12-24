@@ -1,0 +1,30 @@
+﻿services:
+  - type: web
+    name: checkout-core-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: DB_URL
+        fromDatabase:
+          name: checkout-core-db
+          property: connectionString
+
+  - type: worker
+    name: checkout-core-worker
+    runtime: docker
+    plan: starter
+    dockerCommand: /worker
+    envVars:
+      - key: DB_URL
+        fromDatabase:
+          name: checkout-core-db
+          property: connectionString
+
+databases:
+  - name: checkout-core-db
+    databaseName: checkout
+    user: checkout
+    plan: basic-256mb
